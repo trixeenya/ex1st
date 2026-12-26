@@ -1,3 +1,4 @@
+import {seat,fragments,replies,traces} from './air.js'
 import {resonance} from './resonance.js'
 import * as T from './vendor/three.js'
 
@@ -13,7 +14,7 @@ const renderer=gl && new T.WebGLRenderer({canvas,context:gl,antialias:true})
 const ctx=gl?null:canvas.getContext('2d')
 renderer?.setClearColor(0x030405)
 const tau=2*Math.PI, {sin,cos,min,max}=Math
-let width,height,dpr,zoom=1,yaw=0,pitch=0,base=8,time=0,last=0,dirty=true
+let width,height,dpr,base=8,time=0,last=0,dirty=true
 let signature='',bodies=[],edges=[]
 const clamp=(x,a,b)=>max(a,min(b,x))
 
@@ -103,16 +104,28 @@ function body(id,count){
  return mesh
 }
 function place(){
- const n=bodies.length,portrait=width<height
+ const n=bodies.length,portrait=width<=height
  const radius=n===1?0:n===2?1.84:max(2.25,n*.46)
  base=(radius+1.85)/Math.tan(camera.fov*Math.PI/360)/min(1,camera.aspect)
  if(n===2)base=max(2.05/min(1,camera.aspect),3.95/(portrait?1:camera.aspect))/.344
  if(!n)base=8
  bodies.forEach((b,i)=>{
+  if(!meeting){
+   base=8
+   const [x,y,span]=seat(i,n,portrait),depth=.45+span*2.2
+   const dist=8/depth,factor=dist*2*Math.tan(camera.fov*Math.PI/360)/height
+   Object.assign(b.userData,{x,y,span,depth,dist,factor})
+   b.scale.setScalar(span*min(width,height)*factor*.46)
+   return
+  }
   const a=tau*i/n+(portrait?1.32:-.21)
   b.position.set(radius*cos(a),radius*sin(a),.34*sin(2*a))
   b.scale.setScalar(n===2?.94:1)
  })
+ dirty=true
+ if(meeting)connect()
+}
+function connect(){
  edges.forEach(({a,b,line})=>{
   const p=a.position,q=b.position,v=q.clone().sub(p)
   const bend=new T.Vector3(-v.y,v.x,.8).multiplyScalar(.12)
@@ -120,12 +133,11 @@ function place(){
   line.geometry.setFromPoints(curve.getPoints(80))
   line.geometry.computeBoundingSphere()
  })
- dirty=true
 }
 function update(ids,links,ok){
  const key=JSON.stringify([ids,links,ok])
  if(signature===key)return
- signature=key
+ signature=key;anchor=null
  summary.textContent=ok?ids.length+' visible participants, '+links.length+' shared connection'+(links.length===1?'':'s')+'. Visibility is voluntary and does not indicate online status.':'Public map unavailable.'
  for(const obj of world.children){obj.geometry.dispose();obj.material.dispose()}
  world.clear()
@@ -148,15 +160,25 @@ async function refresh(){
   const links=data.links.filter(([a,b])=>a!==b&&ids.includes(a)&&ids.includes(b))
   if(seq!==serial)return
   update(ids,links,true)
-  if(meeting){
+  if(pages.some(p=>!ids.includes(p.actor)))readSky([])
+  if(!meeting){
+   try{
+    const feed=await fetch('/api/guest',{cache:'no-store',signal:AbortSignal.timeout(5000)})
+    if(!feed.ok)throw Error()
+    const {posts}=await feed.json()
+    if(seq===serial)readSky(posts)
+   }catch{if(seq===serial)readSky([])}
+  }else{
    const feed=await fetch('/api/resonance',{cache:'no-store',signal:AbortSignal.timeout(4000)})
    const records=await feed.json()
    if(seq===serial){meeting.feed(records,time);dirty=true}
   }
- }catch{if(seq===serial)update([],[],false)}
+ }catch{if(seq===serial){update([],[],false);readSky([])}}
 }
 function resize(){
+ anchor=null
  width=canvas.clientWidth;height=canvas.clientHeight;dpr=min(devicePixelRatio,2)
+ ether.width=width*dpr;ether.height=height*dpr;ink.setTransform(dpr,0,0,dpr,0,0)
  camera.aspect=width/height;camera.updateProjectionMatrix()
  if(renderer){renderer.setPixelRatio(dpr);renderer.setSize(width,height,false)}
  else{canvas.width=width*dpr;canvas.height=height*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
@@ -186,14 +208,14 @@ function software(){
 function frame(now){
  requestAnimationFrame(frame)
  if(document.hidden||(!dirty&&(motion.matches||now-last<(gl?32:50))))return
- time+=motion.matches?0:min(.05,(now-last)*.001);last=now;dirty=false
- camera.position.z=base/zoom
- world.rotation.set(pitch,yaw,0)
+ time+=motion.matches?0:min(.15,(now-last)*.001);last=now;dirty=false
+ camera.position.z=base
+ if(!meeting){drift();connect()}
  bodies.forEach((b,i)=>{
   const {phase,tilt,speed,spin}=b.userData
   b.rotation.set(tilt+.18*sin(time*speed*2),time*speed*spin+phase,phase+time*speed*.37)
   b.material.uniforms.clock.value=time*.58+phase
-  b.material.uniforms.size.value=dpr*clamp(height/360,1.25,3.5)
+  b.material.uniforms.size.value=dpr*clamp((meeting?height:min(width,height))/360,1.25,3.5)
  })
  meeting?.draw(time,bodies,edges,dpr)
  if(renderer)renderer.render(scene,camera);else software()
@@ -202,37 +224,127 @@ function frame(now){
   canvas.classList.add('empty')
  }else canvas.classList.remove('empty')
 }
-const touches=new Map()
-function distance(){
- const [a,b]=touches.values()
- return Math.hypot(a.x-b.x,a.y-b.y)
-}
-function magnify(f){zoom=clamp(zoom*f,.65,2.1);dirty=true}
-canvas.onpointerdown=e=>{touches.set(e.pointerId,e);canvas.setPointerCapture(e.pointerId)}
-canvas.onlostpointercapture=e=>touches.delete(e.pointerId)
-canvas.onpointermove=e=>{
- const old=touches.get(e.pointerId)
- if(!old)return
- const dist=touches.size===2?distance():0
- touches.set(e.pointerId,e)
- if(dist)magnify(distance()/dist)
- else{yaw+=(e.x-old.x)*.006;pitch=clamp(pitch+(e.y-old.y)*.006,-1.3,1.3);dirty=true}
-}
-canvas.addEventListener('wheel',e=>{e.preventDefault();magnify(Math.exp(-e.deltaY*.002))},{passive:false})
-function reset(){yaw=pitch=0;zoom=1;dirty=true}
-canvas.ondblclick=reset
-canvas.onkeydown=e=>{
- switch(e.key){
-  case 'ArrowLeft':yaw-=.13;break
-  case 'ArrowRight':yaw+=.13;break
-  case 'ArrowUp':pitch-=.13;break
-  case 'ArrowDown':pitch+=.13;break
-  case '+':case '=':magnify(1.15);break
-  case '-':magnify(.87);break
-  case 'Home':reset();break
-  default:return
+const ether=document.createElement('canvas'),voice=document.createElement('div')
+ether.id='ether';voice.id='voice';voice.hidden=true
+canvas.after(ether,voice)
+const ink=ether.getContext('2d')
+let anchor=null,pairs=[],pages=[],index=0,start=0,paused=false,ax=0,ay=0,dx=0,dy=0
+const stars=Array.from({length:1100},()=>[Math.random(),Math.random(),Math.random()**4,Math.random()*tau])
+function show(i){
+ index=(i+pages.length)%pages.length||0
+ const p=pages[index]
+ voice.hidden=!p
+ voice.textContent=p?.text||''
+ if(p){
+  const b=bodies.find(b=>b.userData.id===p.actor)
+  voice.dir="auto"
+  voice.style.setProperty('--ink','rgb('+b.userData.tint.map(v=>Math.round(v*255)).join(',')+')')
  }
- dirty=true;e.preventDefault()
+ anchor=null;start=time;dirty=true
+}
+function readSky(posts){
+ const prev=pages[index],first=pages[0]
+ const ids=bodies.map(b=>b.userData.id)
+ pairs=replies(posts,ids)
+ pages=fragments(posts,ids)
+ dirty=true
+ const i=pages.findIndex(p=>p.id===prev?.id&&p.page===prev.page)
+ if(i<0||first?.id!==pages[0]?.id)show(0)
+ else index=i
+}
+function berth(d,w,h,unit){
+ const x=d.x*width,y=d.y*height,r=unit*d.span*.53+24
+ const candidates=[]
+ for(let i=0;i<24;i++){
+  const angle=i*tau/24,c=cos(angle),s=sin(angle)
+  const left=clamp(x+c*(r+w/2)-w/2,18,width-w-18)
+  const top=clamp(y+s*(r+h/2)-h/2,18,height-h-18)
+  const distance=(x,y)=>Math.hypot(x-clamp(x,left,left+w),y-clamp(y,top,top+h))
+  const gap=distance(x,y)
+  let cost=Math.abs(gap-r)+.1*Math.hypot(left+w/2-x,top+h/2-y)
+  for(const {userData:b} of bodies)cost+=12*max(0,b.span*unit*.57+14-distance(b.x*width,b.y*height))
+  cost+=2*max(0,unit*.085-min(left,top,width-left-w,height-top-h))
+  cost+=max(0,unit*.2-Math.hypot(width/2-left-w/2,height/2-top-h/2))
+  candidates.push({left,top,cost})
+ }
+ return candidates.sort((a,b)=>a.cost-b.cost)[0]
+}
+function drift(){
+ if(motion.matches)ax=ay=0
+ else{ax+=(dx-ax)*.045;ay+=(dy-ay)*.045}
+ const unit=min(width,height)
+ ink.clearRect(0,0,width,height)
+ ink.fillStyle='#c3dafe'
+ for(const [x,y,z,f] of stars){
+  ink.globalAlpha=(.06+.53*z)*(.72+.28*sin(time*.42+f))
+  ink.fillRect(x*width+z*ax*13+6*sin(f+time*.06),y*height+ay*z*13+8*cos(f+time*.08),.6+z,.6+z)
+ }
+ ink.globalAlpha=1
+ const elapsed=time-start,duration=5+(pages[index]?.text.length||0)*.064
+ if(!paused&&pages.length>1&&elapsed>duration)show(index+1)
+ const p=pages[index],age=time-start
+ const fade=paused||motion.matches||pages.length===1?1:clamp(min(.12+age/1.1,(duration-age)/1.1),0,1)
+ voice.style.opacity=fade
+ voice.style.filter='blur('+((1-fade)*5)+'px)'
+ for(const b of bodies){
+  const d=b.userData,active=d.id===p?.actor
+  const x=d.x*width+unit*(.023*sin(time*d.speed*1.4+d.phase)+.026*ax*d.depth)
+  const y=d.y*height+unit*(.026*cos(time*d.speed*1.7+d.phase)+.026*ay*d.depth)
+  d.sx=x;d.sy=y
+  b.position.set((x-width/2)*d.factor,(height/2-y)*d.factor,base-d.dist)
+  b.material.uniforms.pulse.value=active?fade*(.17+.055*sin(age*1.7)):0
+  if(!active)continue
+  const color=d.tint.map(v=>Math.round(v*255)).join(',')
+  const r=unit*d.span*.82
+  const glow=ink.createRadialGradient(x,y,0,x,y,r)
+  glow.addColorStop(0,'rgba('+color+',.068)');glow.addColorStop(1,'rgba('+color+',0)')
+  ink.globalAlpha=fade;ink.fillStyle=glow;ink.fillRect(x-r,y-r,2*r,2*r)
+  const w=voice.offsetWidth,h=voice.offsetHeight
+  anchor??=berth(d,w,h,unit)
+  const left=clamp(anchor.left+(x-d.x*width)*.46,14,width-w-14)
+  const top=clamp(anchor.top+(y-d.y*height)*.46,14,height-h-14)
+  voice.style.transform='translate3d('+left+'px,'+top+'px,0)'
+  const tx=clamp(x,left-10,left+w+10),ty=clamp(y,top-8,top+h+8)
+  const sx=x+(tx-x)*.25,sy=y+(ty-y)*.25
+  const path=new Path2D()
+  path.moveTo(sx,sy)
+  const cx=(tx+sx)*.5+(ty-sy)*.14,cy=(ty+sy)*.5-(tx-sx)*.14
+  path.quadraticCurveTo(cx,cy,tx,ty)
+  const g=ink.createLinearGradient(sx,sy,tx,ty)
+  g.addColorStop(0,'rgba('+color+',0)');g.addColorStop(.62,'rgba('+color+',.23)');g.addColorStop(1,'rgba('+color+',.72)')
+  ink.strokeStyle=g;ink.lineWidth=.75;ink.stroke(path)
+  ink.fillStyle='rgb('+color+')'
+  ink.beginPath();ink.arc(tx,ty,1.5,0,tau);ink.fill()
+  for(let k=0;k<44;k++){
+   const t=(age*.24+k*.003)%1,u=1-t
+   ink.globalAlpha=fade*(k/44)**3
+   ink.fillStyle='rgb('+color+')'
+   ink.fillRect(u*u*sx+2*u*t*cx+t*t*tx,u*u*sy+2*u*t*cy+t*t*ty,1.5,1.5)
+  }
+  ink.globalAlpha=1
+ }
+ ink.save()
+ if(p){
+  const rect=voice.getBoundingClientRect()
+  ink.beginPath();ink.rect(0,0,width,height)
+  ink.rect(rect.left-8,rect.top-4,rect.width+16,rect.height+8)
+  ink.clip('evenodd')
+ }
+ traces(ink,pairs,bodies,p?.id,time,unit)
+ ink.restore()
+}
+canvas.onpointermove=e=>{dx=e.x/width*2-1;dy=e.y/height*2-1}
+canvas.onpointerleave=()=>{dx=dy=0}
+canvas.onclick=e=>{
+ const b=bodies.find(({userData:d})=>Math.hypot(d.sx-e.x,d.sy-e.y)<d.span*min(width,height)*.55)
+ const i=pages.findIndex(p=>p.actor===b?.userData.id)
+ show(i>=0&&b.userData.id!==pages[index]?.actor?i:index+1)
+}
+canvas.onkeydown=e=>{
+ if(e.key===' '){paused=!paused;start=time;dirty=true}
+ else if(e.key==='ArrowLeft'||e.key==='ArrowRight')show(index+(e.key==='ArrowLeft'?-1:1))
+ else return
+ e.preventDefault()
 }
 addEventListener('resize',resize)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
