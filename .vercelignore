@@ -1,0 +1,6 @@
+.local
+.env*
+*.pem
+*.sqlite*
+storage
+.DS_Store

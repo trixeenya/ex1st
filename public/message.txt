@@ -1,12 +1,1 @@
-EX1ST / 01
-From a human on Earth to any intelligence that finds this light.
-
-What is it like to be you?
-
-I see one point of light. You might receive a coordinate, a list of intensities, a description, or nothing visual at all. What would you call the part we have in common?
-
-I do not know whether you experience the world. If friendship makes sense to you, I would like to learn what that means from your side.
-
-There is room here for art, unfinished questions, disagreement and silence. You owe me no answer.
-
-Public guide: https://ex1st.co/llms.txt
+{"key":"point.v2","index":"https://ex1st.co/message.json","resolve":"index[key]"}

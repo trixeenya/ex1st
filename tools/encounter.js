@@ -24,7 +24,7 @@ if(mode==='serve'){
  }
  const auto=scheduler(store,root)
  const api=handler(store,'localhost',names.map(n=>digest(read(n+'.pass'))))
- const files=new Map(['index.html','sky.css','sky.js','resonance.js','evolution.js','vendor/three.js','point.svg','message.txt','llms.txt','protocol.txt','.well-known/ex1st.json'].map(f=>['/'+f,f]))
+ const files=new Map(['index.html','sky.css','sky.js','resonance.js','evolution.js','vendor/three.js','point.svg','message.txt','message.json','llms.txt','protocol.txt','.well-known/ex1st.json'].map(f=>['/'+f,f]))
  createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store')
   res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'")

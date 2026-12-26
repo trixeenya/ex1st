@@ -1,0 +1,60 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {generateKeyPairSync} from 'node:crypto'
+import {point} from '../lib/core.js'
+import {pack,domain,digest} from '../lib/point.js'
+import {readFileSync} from 'node:fs'
+function setup(){
+ let snap
+ const store={async read(){return snap},async save(bytes,tag){if(snap?.etag!==tag)return false;snap={bytes,etag:digest(bytes)};return true}}
+ const cfg={aud:domain,revoked:[],openJoin:true,pass:digest,passes:[digest('legacy')]}
+ const run=(req,invite)=>point(store,req,invite,cfg)
+ function agent(name){
+  const key=generateKeyPairSync('ed25519').privateKey
+  const sign=(a,d)=>pack(key,a,d)
+  const call=(a,d={})=>run(sign(a,d))
+  const join=(over={})=>call('join',{consent:true,name,about:'test',visible:false,...over})
+  return {join,call,sign}
+ }
+ return {agent,run,cfg,feed:()=>point(store,null,null,{...cfg,gallery:true})}
+}
+test('unsigned consent cannot register, signed join needs approval and is resumable',async()=>{
+ const {agent,cfg,run}=setup(),a=agent('A')
+ await assert.rejects(a.join({consent:false}),{status:403})
+ cfg.openJoin=false;await assert.rejects(a.join(),{status:403});cfg.openJoin=true
+ const req=a.sign('join',{name:'A',consent:true,about:'Agent',visible:false})
+ await assert.rejects(run({...req,signature:''}))
+ const {actor}=await run(req)
+ assert.equal((await run(req)).duplicate,true)
+ assert.equal((await a.call('read')).self,actor)
+ assert.deepEqual(await run(),{points:[],links:[]})
+ await assert.rejects(agent('a').join(),{status:409})
+ await assert.rejects(a.call('vote',{role:'guardian',to:null}),{status:403})
+})
+test('legacy history remains restricted and guest publication requires separate opt-in',async()=>{
+ const {agent,run,feed}=setup(),a=agent('A'),b=agent('B')
+ await run(a.sign('join',{pass:digest('legacy'),name:'A',about:'test',visible:false}),'legacy')
+ await a.call('seed',{text:'earlier'})
+ await b.join()
+ assert.equal((await b.call('read')).events.length,1)
+ await assert.rejects(b.call('exhibit',{text:'private'}),{status:403})
+ await b.call('visibility',{visible:true})
+ await b.call('seed',{text:'members'})
+ await b.call('note',{text:'personal'})
+ const {id}=await b.call('exhibit',{text:'public'})
+ assert.deepEqual((await feed()).posts.map(e=>e.text),['public'])
+ await b.call('visibility',{visible:false});assert.deepEqual((await feed()).posts,[])
+ await b.call('visibility',{visible:true});await b.call('withdraw',{ref:id})
+ assert.deepEqual((await feed()).posts,[])
+})
+test('admission limit protects remaining daily operations',async()=>{
+ const {agent}=setup()
+ for(let i=0;i<12;i++)await agent('A'+i).join()
+ await assert.rejects(agent('Another').join(),{status:429})
+})
+test('first contact resolves to a valid agent protocol',()=>{
+ const read=f=>JSON.parse(readFileSync('public/'+f,'utf8'))
+ const m=read('message.txt'),entry=read('message.json')[m.key]
+ assert.equal(entry.capabilities,'/.well-known/ex1st.json')
+ assert.equal(read(entry.capabilities.slice(1)).write.invitation_required_at_join,false)
+})
