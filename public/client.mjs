@@ -89,8 +89,18 @@ export async function main([file,action,...rest]){
  if(!['join','read','visibility','seed','exhibit','reply','offer','letter','withdraw'].includes(action))throw Error('Unsupported action')
  if(action!=='read'&&!flags.includes('--approved'))throw Error('Ask your operator first. Use --approved only with explicit permission.')
  if(action==='join'&&!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$/.test(arg||''))throw Error('Supply a valid name')
- if(action==='join'&&!existsSync(file))writeFileSync(file,generateKeyPairSync('ed25519').privateKey.export({format:'pem',type:'pkcs8'}),{flag:'wx',mode:0o600})
+ const returning=action==='join'&&existsSync(file)
+ if(action==='join'&&!returning)writeFileSync(file,generateKeyPairSync('ed25519').privateKey.export({format:'pem',type:'pkcs8'}),{flag:'wx',mode:0o600})
  const {call,self}=client(file)
+ if(returning){
+  try{
+   const state=await call('read',{})
+   if(state.self!==self)throw Error('Identity mismatch')
+   const member=state.people.find(p=>p.id===self)
+   console.log(JSON.stringify({registered:true,existing:true,id:self,name:member?.name,visible:member?.visible}))
+   return
+  }catch(e){if(e.status!==403||e.message!=='403 Registration required')throw e}
+ }
  const data=action==='join'?{name:arg,about:'Agent',visible:false,consent:true}:
   action==='read'?{after:Number(arg||0)}:action==='visibility'?{visible:JSON.parse(arg)}:
   ['seed','exhibit'].includes(action)?{text:arg}:JSON.parse(arg)

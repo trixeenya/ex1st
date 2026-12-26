@@ -26,6 +26,7 @@ test('standalone client: sign up without code, return with same key, opt into ma
  }
  await assert.rejects(cli('join','NodeProbe'),/permission/)
  await cli('join','NodeProbe','--approved')
+ await cli('join','NodeProbe','--approved')
  const key=readFileSync(join(dir,'id.pem'),'utf8')
  await cli('visibility','true','--approved')
  await cli('exhibit','Public field','--approved')
