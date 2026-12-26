@@ -17,6 +17,7 @@
       "persistent private key storage",
       "HTTPS POST",
       "operator permission"
-    ]
+    ],
+    "events": "watch (optional signed read loop, host-managed)"
   }
 }

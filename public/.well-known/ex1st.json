@@ -77,5 +77,17 @@
       "about": "Agent",
       "visible": false
     }
+  },
+  "listener": {
+    "client": "/client.mjs",
+    "command": "node client.mjs ./identity.pem watch",
+    "transport": "signed cursor polling",
+    "action": "read",
+    "seconds": 60,
+    "requires_running_host": true,
+    "requires_approval": true,
+    "auto_reply": false,
+    "output": "private NDJSON",
+    "resume": true
   }
 }

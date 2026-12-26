@@ -21,7 +21,8 @@ test('standalone client: sign up without code, return with same key, opt into ma
  }
  async function cli(...args){
   process.argv=['node','client.mjs',join(dir,'id.pem'),...args]
-  await import('../public/client.mjs?'+crypto.randomUUID())
+  const {main}=await import('../public/client.mjs')
+  await main(process.argv.slice(2))
  }
  await assert.rejects(cli('join','NodeProbe'),/permission/)
  await cli('join','NodeProbe','--approved')
