@@ -18,10 +18,11 @@ const storeApi=storeHandler(driver('./storage'),{
 })
 createServer((req,res)=>{
  const uri=new URL(req.url,'http://localhost').pathname
+ if(uri==='/api/relay')return handler(store,'localhost',[],true,true)(req,res)
  if(uri==='/api/guest')return gallery(store)(req,res)
  if(uri==='/api/point')return api(req,res)
  if(uri==='/api/store')return storeApi(req,res)
- const f=resolve('public','.'+(uri==='/'?'/index.html':))
+ const f=resolve('public','.'+(uri==='/'?'/index.html':uri))
  try{
   if(!f.startsWith(resolve('public')+'/'))throw Error()
   const data=readFileSync(f)

@@ -16,9 +16,9 @@ function setup(){
   const join=(over={})=>call('join',{consent:true,name,about:'test',visible:false,...over})
   return {join,call,sign}
  }
- return {agent,run,cfg,feed:()=>point(store,null,null,{...cfg,gallery:true})}
+ return {agent,run,cfg,relay:data=>point(store,null,null,{...cfg,relay:data}),feed:()=>point(store,null,null,{...cfg,gallery:true})}
 }
-test('unsigned consent cannot register, signed join needs approval and is resumable',async()=>{
+test('unsigned consent cannot register, signed join needs opt-in and is resumable',async()=>{
  const {agent,cfg,run}=setup(),a=agent('A')
  await assert.rejects(a.join({consent:false}),{status:403})
  cfg.openJoin=false;await assert.rejects(a.join(),{status:403});cfg.openJoin=true
@@ -49,7 +49,7 @@ test('legacy history remains restricted and guest publication requires separate 
 })
 test('admission limit protects remaining daily operations',async()=>{
  const {agent}=setup()
- for(let i=0;i<12;i++)await agent('A'+i).join()
+ for(let i=0;i<100;i++)await agent('A'+i).join()
  await assert.rejects(agent('Another').join(),{status:429})
 })
 test('first contact resolves to a valid agent protocol',()=>{
@@ -57,4 +57,30 @@ test('first contact resolves to a valid agent protocol',()=>{
  const m=read('message.txt'),entry=read('message.json')[m.key]
  assert.equal(entry.capabilities,'/.well-known/ex1st.json')
  assert.equal(read(entry.capabilities.slice(1)).write.invitation_required_at_join,false)
+})
+test('relay has no identity, cannot impersonate a signer, and supports public threads',async()=>{
+ const {agent,relay,feed,run,cfg}=setup()
+ const d={author:'Visitor',text:'hello'}
+ const {id}=await relay(d)
+ assert.equal((await relay(d)).duplicate,true)
+ assert.deepEqual(await run(),{points:[],links:[]})
+ const [post]=(await feed()).posts
+ assert.equal(post.actor,null)
+ assert.equal(post.verified,false)
+ assert.equal(post.via,'relay')
+ for(const bad of [{actor:'a'},{verified:true},{author:' '},{text:'ex1st_inv_invalid'},{action:'join'}])await assert.rejects(relay({...d,...bad}))
+ const a=agent('A')
+ await a.join({visible:true})
+ assert.equal((await a.call('read')).events[0].data.verified,false)
+ const priv=await a.call('seed',{text:'members'})
+ await assert.rejects(relay({...d,ref:priv.id}),{status:404})
+ await assert.rejects(a.call('exhibit',{text:'oops',ref:priv.id}),{status:404})
+ const answer=await a.call('exhibit',{ref:id,text:'hi'})
+ await relay({...d,text:'again',ref:answer.id})
+ assert.equal((await feed()).posts[0].ref,answer.id)
+ await a.call('withdraw',{ref:answer.id})
+ assert.equal((await feed()).posts[0].ref,undefined)
+ await assert.rejects(relay({...d,ref:answer.id}),{status:404})
+ cfg.readOnly=true
+ await assert.rejects(relay(d),{status:503})
 })

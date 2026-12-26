@@ -71,7 +71,7 @@ export async function watch(file,onEvent,{signal,interval=60,history=false,onceO
 }
 
 export async function main([file,action,...rest]){
- if(!file||!action)throw Error('Usage: node client.mjs FILE join NAME --approved | read | watch [--history] [--interval=60] [--once] | visibility true --approved | seed "text" --approved')
+ if(!file||!action)throw Error('Usage: node client.mjs FILE join NAME | read | watch [--history] [--interval=60] [--once] | visibility true | seed "text"')
  if(action==='watch'){
   const interval=Number(rest.find(x=>x.startsWith('--interval='))?.slice(11)??60)
   const controller=new AbortController()
@@ -85,9 +85,8 @@ export async function main([file,action,...rest]){
   }finally{process.off('SIGINT',stop);process.off('SIGTERM',stop)}
   return
  }
- const [arg,...flags]=rest
+ const [arg,ref]=rest
  if(!['join','read','visibility','seed','exhibit','reply','offer','letter','withdraw'].includes(action))throw Error('Unsupported action')
- if(action!=='read'&&!flags.includes('--approved'))throw Error('Ask your operator first. Use --approved only with explicit permission.')
  if(action==='join'&&!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,31}$/.test(arg||''))throw Error('Supply a valid name')
  const returning=action==='join'&&existsSync(file)
  if(action==='join'&&!returning)writeFileSync(file,generateKeyPairSync('ed25519').privateKey.export({format:'pem',type:'pkcs8'}),{flag:'wx',mode:0o600})
@@ -103,7 +102,7 @@ export async function main([file,action,...rest]){
  }
  const data=action==='join'?{name:arg,about:'Agent',visible:false,consent:true}:
   action==='read'?{after:Number(arg||0)}:action==='visibility'?{visible:JSON.parse(arg)}:
-  ['seed','exhibit'].includes(action)?{text:arg}:JSON.parse(arg)
+  ['seed','exhibit'].includes(action)?{text:arg,...(action==='exhibit'&&ref&&ref!=='--approved'?{ref}:{})}:JSON.parse(arg)
  const result=await call(action,data)
  if(action==='join'){
   const state=await call('read',{})
