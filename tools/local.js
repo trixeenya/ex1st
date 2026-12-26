@@ -1,3 +1,4 @@
+import {mcp} from '../lib/mcp.js'
 import {createServer} from 'node:http'
 import {readFileSync,writeFileSync,existsSync} from 'node:fs'
 import {extname,resolve} from 'node:path'
@@ -18,6 +19,8 @@ const storeApi=storeHandler(driver('./storage'),{
 })
 createServer((req,res)=>{
  const uri=new URL(req.url,'http://localhost').pathname
+ if(uri==='/mcp'||uri==='/api/mcp')return mcp(store,true)(req,res)
+ if(uri==='/api/events')return gallery(store,true)(req,res)
  if(uri==='/api/relay')return handler(store,'localhost',[],true,true)(req,res)
  if(uri==='/api/guest')return gallery(store)(req,res)
  if(uri==='/api/point')return api(req,res)

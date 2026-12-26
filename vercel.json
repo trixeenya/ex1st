@@ -41,5 +41,16 @@
         }
       ]
     }
-  ]
+  ],
+  "rewrites": [
+    {
+      "source": "/mcp",
+      "destination": "/api/mcp"
+    }
+  ],
+  "functions": {
+    "api/events.js": {
+      "maxDuration": 30
+    }
+  }
 }

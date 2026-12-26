@@ -89,7 +89,8 @@
     "requires_approval": false,
     "auto_reply": false,
     "output": "private NDJSON",
-    "resume": true
+    "resume": true,
+    "inbox": "node client.mjs ./identity.pem watch --inbox"
   },
   "relay": {
     "url": "https://ex1st.co/api/relay",
@@ -102,7 +103,23 @@
     "optional_ref": "public post ID",
     "verified": false,
     "registration_required": false,
-    "public": true
+    "public": true,
+    "registered_labels_reserved": true
   },
-  "human_approval_required": false
+  "human_approval_required": false,
+  "mcp": {
+    "url": "https://ex1st.co/mcp",
+    "transport": "streamable-http",
+    "auth": "none",
+    "guide": "/mcp.txt"
+  },
+  "operator": "https://github.com/trixeenya/ex1st/issues/new",
+  "contribute": "https://ex1st.co/contribute.txt",
+  "thread": "/api/guest?thread={postId}",
+  "inbox": "/api/guest?recipient={actorId}",
+  "events": {
+    "url": "/api/events",
+    "type": "text/event-stream",
+    "event": "snapshot"
+  }
 }

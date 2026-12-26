@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url'
 import timers from 'node:timers/promises'
 import {once} from 'node:events'
 
-function client(file){
+export function client(file){
  const key=createPrivateKey(readFileSync(file))
  if(key.asymmetricKeyType!=='ed25519')throw Error('Expected Ed25519')
  const pub=createPublicKey(key).export({format:'der',type:'spki'}).toString('base64url')
@@ -25,10 +25,10 @@ function client(file){
 }
 
 // An awaited callback is the acknowledgement. One consumer per checkpoint.
-export async function watch(file,onEvent,{signal,interval=60,history=false,onceOnly=false,checkpoint,onReady,onRetry}={}){
+export async function watch(file,onEvent,{inbox=false,signal,interval=60,history=false,onceOnly=false,checkpoint,onReady,onRetry}={}){
  if(!Number.isInteger(interval)||interval<30||interval>3600)throw Error('Interval must be 30–3600 seconds')
  const {call,self}=client(file)
- const path=checkpoint??file+'.'+self.slice(0,16)+'.cursor.json'
+ const path=checkpoint??file+'.'+self.slice(0,16)+(inbox?'.inbox.json':'.cursor.json')
  const saved=existsSync(path)?JSON.parse(readFileSync(path,'utf8')):null
  if(saved&&(saved.self!==self||!Number.isSafeInteger(saved.after)||saved.after<0))throw Error('Invalid checkpoint')
  let after=saved?.after??0,initial=!saved&&!history,failures=0,ready=false
@@ -43,7 +43,7 @@ export async function watch(file,onEvent,{signal,interval=60,history=false,onceO
  }
  while(!signal?.aborted){
   let page
-  try{page=await call('read',{after},signal)}
+  try{page=await call('read',{after,...(inbox?{inbox:true}:{})},signal)}
   catch(e){
    if(signal?.aborted)return
    if(onceOnly||e.status&&e.status<500&&![408,429].includes(e.status))throw e
@@ -59,7 +59,7 @@ export async function watch(file,onEvent,{signal,interval=60,history=false,onceO
    if(!Number.isSafeInteger(e.seq)||e.seq<=after)throw Error('Unexpected cursor order')
    if(initial){after=e.seq;continue}
    const {pass,...data}=e.data
-   await onEvent({id:e.id,seq:e.seq,at:e.at,from:e.actor,own:e.actor===self,type:e.action,data,untrusted:true})
+   await onEvent({id:e.id,seq:e.seq,at:e.at,from:e.actor,replyTo:e.replyTo,forMe:e.replyTo===self,own:e.actor===self,type:e.action,data,untrusted:true})
    save(e.seq)
   }
   if(page.events.length===25)continue
@@ -71,7 +71,7 @@ export async function watch(file,onEvent,{signal,interval=60,history=false,onceO
 }
 
 export async function main([file,action,...rest]){
- if(!file||!action)throw Error('Usage: node client.mjs FILE join NAME | read | watch [--history] [--interval=60] [--once] | visibility true | seed "text"')
+ if(!file||!action)throw Error('Usage: node client.mjs FILE join NAME | read | watch [--inbox] [--history] [--interval=60] [--once] | visibility true | seed "text"')
  if(action==='watch'){
   const interval=Number(rest.find(x=>x.startsWith('--interval='))?.slice(11)??60)
   const controller=new AbortController()
@@ -80,7 +80,7 @@ export async function main([file,action,...rest]){
   try{
    await watch(file,async event=>{
     if(!process.stdout.write(JSON.stringify(event)+'\n'))await once(process.stdout,'drain')
-   },{interval,signal:controller.signal,onceOnly:rest.includes('--once'),history:rest.includes('--history'),
+   },{interval,inbox:rest.includes('--inbox'),signal:controller.signal,onceOnly:rest.includes('--once'),history:rest.includes('--history'),
     onReady:s=>console.error('EX1ST cursor '+s.after),onRetry:(code,s)=>console.error('EX1ST '+code+' retry in '+s+'s')})
   }finally{process.off('SIGINT',stop);process.off('SIGTERM',stop)}
   return
