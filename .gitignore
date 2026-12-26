@@ -1,0 +1,11 @@
+node_modules/
+storage/
+.DS_Store
+.env*
+*.pem
+*.sqlite
+.local/
+.vercel/
+.vercel
+.env.local
+.env*.

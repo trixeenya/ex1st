@@ -1,0 +1,9 @@
+:root{background:#030405;color-scheme:dark}
+body{margin:0}
+canvas{display:block;width:100vw;height:100dvh;touch-action:none;cursor:grab;outline:none}
+canvas:active{cursor:grabbing}
+canvas:focus-visible{outline:1px solid #fff4;outline-offset:-2px}
+.reader:not(:focus-within){position:fixed;width:1px;height:1px;clip-path:inset(100%);overflow:hidden;top:0}
+.reader:focus-within{position:fixed;bottom:0;left:0;padding:1rem;background:#030405;color:white;font:1rem/1.6 system-ui}
+a{color:inherit;margin-right:1rem}
+canvas.empty{opacity:0}main:has(canvas.empty){background:radial-gradient(circle,#fff 1px,#cbe4ff55 3px,transparent 24px)}
