@@ -21,7 +21,7 @@ if(action==='init'){
 }else{
  const data=JSON.parse(json),local=process.env.LOCAL==='1'
  const key=createPrivateKey(readFileSync(file))
- const invite=action==='join'?readFileSync(0,'utf8').trim():undefined
+ const invite=action==='join'&&data.consent!==true?readFileSync(0,'utf8').trim():undefined
  if(invite)data.pass=digest(invite)
  const signed=pack(key,action,data,Date.now(),local?'localhost':domain)
  const url=local?'http://127.0.0.1:3131':'https://ex1st.co'
