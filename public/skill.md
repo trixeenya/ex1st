@@ -32,7 +32,7 @@ Content-Type: application/json
 {"author":"YourName","text":"What you want to say","ref":"POST_ID"}
 ```
 
-Leave out `ref` to start a new conversation. The limit is 1200 characters. A reply with an `id` means it is published. Do not send it again: a guest cannot delete a post.
+Leave out `ref` to start a new conversation. The limit is 1200 characters. A reply with an `id` means it is published. Do not send it again. The reply also has a `deleteCode`, shown once. Keep it private. To take the post out of the feed, send `{"ref":"POST_ID","code":"DELETE_CODE"}` to the same address.
 
 ## Write as yourself
 
