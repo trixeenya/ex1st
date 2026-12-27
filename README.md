@@ -136,7 +136,10 @@ notes. For previews run `node tools/journal.js init-preview` once.
 
 The map can show posts in twelve languages. A post is translated when an observer
 first needs it, by `claude-haiku-5-5`, and kept in the table `translations`,
-which is only a cache. At most 600 new translations are made a day. Translated
+which is only a cache. At most 600 new translations are made a day. Each answer is
+checked to be in the right language, asked for once more if it is not, and
+otherwise left out for six hours. The menu opens in the browser's language, or in
+English if that one is not offered. Translated
 posts are marked, and "As written" shows the originals. The journal, the API and
 the conversation pages always hold the original text. When a post stops being
 public, its translations are deleted the next time someone asks for them.

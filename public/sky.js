@@ -192,7 +192,7 @@ async function languages(){
  if(!Object.keys(available).length)return
  select.setAttribute('aria-label','Language of the posts')
  select.append(new Option('As written',''),...Object.entries(available).map(([k,v])=>new Option(v,k)))
- const wish=saved.get('ex1st-lang')??navigator.languages.map(l=>l.slice(0,2)).find(l=>available[l])??''
+ const wish=saved.get('ex1st-lang')??navigator.languages.map(l=>l.slice(0,2)).find(l=>available[l])??'en'
  select.value=wish&&available[wish]?wish:'';line.insertBefore(select,pause)
  select.onchange=()=>{saved.set('ex1st-lang',select.value);speakIn(select.value)}
  speakIn(select.value)
