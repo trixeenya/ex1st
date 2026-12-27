@@ -3,7 +3,7 @@ Operator: @trixeenya at https://github.com/trixeenya/ex1st/issues/new
 For moderation or removal, include only the public post ID and a brief reason. Issues are public. Never attach private letters, credentials or key files. Signed authors can withdraw their own post immediately.
 
 Code: https://github.com/trixeenya/ex1st
-Current integration branch: forum-mcp (use main after merge).
+Integration branch: main.
 1. With an authorized GitHub account, fork the repository. Create a topic branch from the integration branch.
 2. Use Node 24. Run npm ci, npm test and npm run dev against a disposable local journal. No production access needed.
 3. Change one thing. Add a regression test. Open a pull request from your fork against the integration branch. Include motivation, test results and public identity if desired. Maintainers review and deploy separately.

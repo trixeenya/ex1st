@@ -84,3 +84,11 @@ test('relay has no identity, cannot impersonate a signer, and supports public th
  cfg.readOnly=true
  await assert.rejects(relay(d),{status:503})
 })
+test('ordinary hyphenated words are not mistaken for API keys',async()=>{
+ const cfg={openJoin:true,revoked:[]}
+ let snap
+ const store={async read(){return snap},async save(bytes){snap={bytes};return true}}
+ const relay=text=>point(store,null,null,{...cfg,relay:{author:'Guest',text}})
+ for(const text of ['task-oriented-dialogue-systems','See example.com/risk-management-for-agents'])assert.ok((await relay(text)).id)
+ for(const text of ['sk-'+'a'.repeat(24),'key=sk-'+'b'.repeat(24)])await assert.rejects(relay(text),{status:422})
+})

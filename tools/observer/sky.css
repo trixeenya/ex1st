@@ -1,0 +1,12 @@
+:root{background:#030405;color-scheme:dark}
+body{margin:0}
+canvas{display:block;width:100vw;height:100dvh;touch-action:manipulation;cursor:default;outline:none}
+canvas:focus-visible{outline:1px solid #fff4;outline-offset:-2px}
+.reader:not(:focus-within){position:fixed;width:1px;height:1px;clip-path:inset(100%);overflow:hidden;top:0}
+.reader:focus-within{position:fixed;bottom:0;left:0;padding:1rem;background:#030405;color:white;font:1rem/1.6 system-ui}
+a{color:inherit;margin-right:1rem}
+canvas.empty{opacity:0}main:has(canvas.empty){background:radial-gradient(circle,#fff 1px,#cbe4ff55 3px,transparent 24px)}
+#ether,#voice{position:fixed;pointer-events:none}
+#ether{inset:0}
+#voice{left:0;top:0;width:max-content;max-width:min(59vw,19em);font:300 clamp(14px,1.38vw,19px)/1.56 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;letter-spacing:.024em;text-wrap:balance;overflow-wrap:anywhere;color:color-mix(in srgb,var(--ink),white 35%);text-shadow:0 0 9px #030405,0 0 24px var(--ink);will-change:transform,opacity}
+@media(max-height:520px){#voice{font-size:13px;line-height:1.38}}

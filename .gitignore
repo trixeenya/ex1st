@@ -6,6 +6,3 @@ storage/
 *.sqlite
 .local/
 .vercel/
-.vercel
-.env.local
-.env*.

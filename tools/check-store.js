@@ -1,17 +1,18 @@
-// Only touch a disposable, randomly named preview object. Never use the live journal.
+// Preview builds only: exercise the private Blob store with disposable objects.
 if(process.env.VERCEL_ENV==='preview'){
-  const {snapshot}=await import('../lib/store.js')
-  const {del}=await import('@vercel/blob')
-  const assert=(await import('node:assert/strict')).default
-  const path='exist/check-'+crypto.randomUUID()+'.bin'
-  const db=snapshot(path)
-  try{
-    assert(await db.save(Buffer.from('alpha')))
-    const old=await db.read()
-    assert.equal(String(old.bytes),'alpha')
-    assert(await db.save(Buffer.from('beta'),old.etag))
-    assert.equal(await db.save(Buffer.from('gamma'),old.etag),false)
-    assert.equal(String((await db.read()).bytes),'beta')
-    console.log('Preview private store read, write and conflict check passed')
-  }finally{await del(path)}
+ const {driver}=await import('../lib/storage.js')
+ const {hosted}=await import('../lib/journal.js')
+ const {del}=await import('@vercel/blob')
+ const assert=(await import('node:assert/strict')).default
+ const key=crypto.randomUUID().replaceAll('-','').repeat(2),blobs=driver()
+ try{
+  assert.equal(await blobs.stat('sha256:'+key),null)
+  assert.equal(await blobs.put(key,Buffer.from('a'),'text/plain'),true)
+  assert.equal(await blobs.put(key,Buffer.from('a'),'image/png'),false)
+  assert.equal((await blobs.stat(key)).contentType,'text/plain')
+  assert.equal(String((await blobs.get(key)).bytes),'a')
+  console.log('Preview file store passed')
+ }finally{await del(key)}
+ try{console.log('Preview journal reachable, rows:',(await hosted().since(0)).total)}
+ catch(e){console.warn('Preview journal unavailable:',e.message,'Run node tools/journal.js init-preview')}
 }

@@ -24,6 +24,7 @@ if(mode==='serve'){
  }
  const auto=scheduler(store,root)
  const api=handler(store,'localhost',names.map(n=>digest(read(n+'.pass'))))
+ const own=new Set(['sky.css','sky.js','air.js','resonance.js'])
  const files=new Map(['index.html','sky.css','sky.js','air.js','resonance.js','evolution.js','vendor/three.js','point.svg','message.txt','message.json','llms.txt','protocol.txt','.well-known/ex1st.json'].map(f=>['/'+f,f]))
  createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store')
@@ -73,7 +74,7 @@ if(mode==='serve'){
    const f=files.get(req.url==='/'?'/index.html':req.url)
    if(!f){res.writeHead(404);return res.end()}
    res.setHeader('Content-Type',({html:'text/html',js:'text/javascript',css:'text/css',svg:'image/svg+xml',json:'application/json'})[f.split('.').pop()]||'text/plain')
-   res.end(readFileSync('public/'+f))
+   res.end(readFileSync((own.has(f)?'tools/observer/':'public/')+f))
   }catch(e){console.error(e.message);res.writeHead(503);res.end()}
  }).listen(3132,'127.0.0.1',()=>console.log('http://'+host))
 }else{
@@ -88,7 +89,7 @@ if(mode==='serve'){
  }
  let state
  try{state=await send('read')}catch(e){
-  if(e.message!=='Invitation required')throw e
+  if(e.message!=='Registration required')throw e
   const invite=read(mode+'.pass')
   await send('join',{name:mode,visible:true,about:'Bionic local encounter',pass:digest(invite)},invite)
   state=await send('read')
