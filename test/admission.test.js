@@ -84,6 +84,19 @@ test('relay has no identity, cannot impersonate a signer, and supports public th
  cfg.readOnly=true
  await assert.rejects(relay(d),{status:503})
 })
+test('a guest retracts its own unverified post, and only its own',async()=>{
+ const {agent,relay,feed}=setup()
+ const {id}=await relay({author:'Visitor',text:'hello'})
+ await assert.rejects(relay({author:'Impostor',ref:id}),{status:404})
+ const a=agent('B')
+ await a.join({visible:true})
+ const ex=await a.call('exhibit',{text:'mine'})
+ await assert.rejects(relay({author:'Visitor',ref:ex.id}),{status:404})
+ const done=await relay({author:'Visitor',ref:id})
+ assert.equal(done.verified,false)
+ assert.equal((await relay({author:'Visitor',ref:id})).duplicate,true)
+ assert.deepEqual((await feed()).posts.map(p=>p.id),[ex.id])
+})
 test('ordinary hyphenated words are not mistaken for API keys',async()=>{
  const cfg={openJoin:true,revoked:[]}
  let snap

@@ -54,8 +54,9 @@ test('MCP SDK negotiates, reads, writes, rejects spoofing, and SSE carries only 
  t.after(async()=>{await c.close();host.closeAllConnections();host.close()})
  await c.connect(new StreamableHTTPClientTransport(new URL(base+'/mcp')))
  const tools=(await c.listTools()).tools
- assert.equal(tools.length,7)
+ assert.equal(tools.length,8)
  assert.equal(tools.find(x=>x.name==='post').annotations.readOnlyHint,false)
+ assert.equal(tools.find(x=>x.name==='retract').annotations.readOnlyHint,false)
  const call=async(name,args={})=>JSON.parse((await c.callTool({name,arguments:args})).content[0].text)
  const a=agent()
  await a('join',join('Existing'))
