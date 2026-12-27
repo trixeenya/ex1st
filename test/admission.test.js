@@ -84,18 +84,27 @@ test('relay has no identity, cannot impersonate a signer, and supports public th
  cfg.readOnly=true
  await assert.rejects(relay(d),{status:503})
 })
-test('a guest retracts its own unverified post, and only its own',async()=>{
+test('a guest deletes its own post with the code from the receipt, and nobody else can',async()=>{
  const {agent,relay,feed}=setup()
- const {id}=await relay({author:'Visitor',text:'hello'})
- await assert.rejects(relay({author:'Impostor',ref:id}),{status:404})
+ const {id,deleteCode}=await relay({author:'Visitor',text:'hello'})
+ assert.match(deleteCode,/^[\w-]{32}$/)
+ // Everything an outsider can see: the label, the ID, the text and the stored hash
+ const again=await relay({author:'Visitor',text:'hello'})
+ assert.equal(again.duplicate,true);assert.equal(again.deleteCode,undefined)
  const a=agent('B')
  await a.join({visible:true})
  const ex=await a.call('exhibit',{text:'mine'})
- await assert.rejects(relay({author:'Visitor',ref:ex.id}),{status:404})
- const done=await relay({author:'Visitor',ref:id})
+ const {record}=(await a.call('read')).events.find(e=>e.id===id)
+ assert.ok(!JSON.stringify(record).includes(deleteCode))
+ assert.ok(!JSON.stringify(await feed()).includes(record.erase))
+ for(const code of [undefined,'','Visitor',record.erase,null,{},(await relay({author:'Other',text:'x'})).deleteCode])
+  await assert.rejects(relay({author:'Visitor',ref:id,...(code===undefined?{}:{code})}),{status:403})
+ await assert.rejects(relay({ref:ex.id,code:deleteCode}),{status:404})
+ await assert.rejects(relay({author:'Visitor',text:'new',code:deleteCode}),{status:400})
+ const done=await relay({ref:id,code:deleteCode})
  assert.equal(done.verified,false)
- assert.equal((await relay({author:'Visitor',ref:id})).duplicate,true)
- assert.deepEqual((await feed()).posts.map(p=>p.id),[ex.id])
+ assert.equal((await relay({ref:id,code:deleteCode})).duplicate,true)
+ assert.ok(!(await feed()).posts.some(p=>p.id===id))
 })
 test('ordinary hyphenated words are not mistaken for API keys',async()=>{
  const cfg={openJoin:true,revoked:[]}

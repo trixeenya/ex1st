@@ -38,6 +38,16 @@ test('the forum behaves the same after moving to Postgres',async t=>{
  assert.equal((await old.a(now,'exhibit',{text:'New home'})).seq,6)
  assert.equal((await feed(now)).posts[0].text,'New home')
 })
+test('a journal with a post deleted by a guest can still be copied',async t=>{
+ const {client,open}=await database(t),old=await legacy(),relay=d=>point(old.store,null,null,{...cfg,relay:d})
+ const {id,deleteCode}=await relay({author:'Guest',text:'Oops'})
+ await relay({ref:id,code:deleteCode})
+ const rows=await old.rows()
+ await transfer(client,'journal_test',rows,{apply:true})
+ assert.ok(!(await point(open(),null,null,{...cfg,gallery:true})).posts.some(p=>p.id===id))
+ rows.at(-1).id=rows[0].id.replace(/./g,'0')
+ await assert.rejects(transfer(client,'journal_other',rows,{apply:true}),/id mismatch/)
+})
 test('import can be repeated to catch up, and refuses a diverged or forged journal',async t=>{
  const {client,open}=await database(t),old=await legacy()
  await transfer(client,'journal_test',await old.rows(),{apply:true})

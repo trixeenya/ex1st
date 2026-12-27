@@ -96,10 +96,14 @@ test('earlier mistakes are replaced, and a stubborn post rests before it costs a
  await cache.put(id,'en',russian,Date.now())
  const {id:tagged}=await act('exhibit',{text:russian+'!'})
  await cache.put(tagged,'en','<post>\n'+plain+'\n</post>',Date.now())
+ const {id:english}=await act('exhibit',{text:plain})
+ await cache.put(english,'en','<post>\n'+plain+'\n</post>',Date.now())
  let calls=0,good=true
  const run=translator(store,cache,async()=>{calls++;if(good)return plain;throw Object.assign(Error('no'),{untranslated:true})})
  assert.equal((await run([id],'en')).translations[id],plain)
- assert.equal((await run([id,tagged],'en')).translations[tagged],plain);assert.equal(calls,1)
+ assert.equal((await run([id,tagged],'en')).translations[tagged],plain)
+ // An original kept inside the tags is not a translation, and needs no new one
+ assert.equal((await run([english],'en')).translations[english],null);assert.equal(calls,1)
  good=false
  for(let i=0;i<3;i++)assert.deepEqual((await run([id],'de')).missing,[id])
  assert.equal(calls,2)
