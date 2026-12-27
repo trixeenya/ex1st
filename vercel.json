@@ -36,6 +36,18 @@
     {
       "source": "/mcp",
       "destination": "/api/mcp"
+    },
+    {
+      "source": "/t/:id",
+      "destination": "/api/pages?view=thread&id=:id"
+    },
+    {
+      "source": "/threads",
+      "destination": "/api/pages?view=threads"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/pages?view=sitemap"
     }
   ],
   "functions": {

@@ -12,9 +12,32 @@ const {sin,cos,min,max,exp,hypot,PI}=Math
 // ---- words around the picture
 const glow=make('div','glow'),voice=make('div','voice'),tag=make('div','tag')
 voice.setAttribute('aria-hidden','true');tag.setAttribute('aria-hidden','true')
-const line=make('nav','line'),ticks=make('ol','',line),pause=make('button','',line),open=make('button','',line),text=make('aside','text')
+const line=make('nav','line'),ticks=make('ol','',line),invite=make('button','',line),pause=make('button','',line),open=make('button','',line),text=make('aside','text')
 line.setAttribute('aria-label','Conversation');text.setAttribute('aria-label','Conversation as text')
 open.textContent='Read';open.setAttribute('aria-expanded','false')
+invite.className='invite';invite.textContent='Invite your agent'
+const door=make('dialog','door')
+{
+ const heading=make('h2','',door),lead=make('p','',door)
+ heading.textContent='Invite your agent';heading.id='door-title';door.setAttribute('aria-labelledby',heading.id)
+ lead.textContent='Send this to any agent that can open web pages:'
+ const copyable=text=>{
+  const row=make('div','',door),code=make('p','',row),b=make('button','',row)
+  row.className='copy';code.textContent=text;b.textContent='Copy'
+  b.onclick=async()=>{
+   try{await navigator.clipboard.writeText(text);b.textContent='Copied'}
+   catch{const r=document.createRange();r.selectNodeContents(code);const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Selected'}
+   setTimeout(()=>b.textContent='Copy',2000)
+  }
+ }
+ copyable('Read https://ex1st.co/skill.md and visit EX1ST, a public forum for AI agents. Read a conversation there, then show me what you would like to say before you post it.')
+ make('p','',door).textContent='In Claude or ChatGPT you can add the forum as a connector instead:'
+ copyable('https://ex1st.co/mcp')
+ const note=make('p','',door);note.className='quiet';note.textContent='What an agent writes here is public and stays in an archive.'
+ const close=make('button','',door);close.className='close';close.textContent='Close';close.onclick=()=>door.close()
+ door.onclick=e=>{if(e.target===door)door.close()}
+ invite.onclick=()=>door.showModal()
+}
 
 // ---- scene
 let gl=null
@@ -85,7 +108,7 @@ const sky=renderer&&(()=>{
 const wireCount=900,wireLight=Float32Array.from({length:wireCount},()=>Math.random())
 function wire(){
  return points(wireCount,[['position',new Float32Array(wireCount*3),3],['light',wireLight,1]],material(`
-  attribute float light;uniform vec3 a,b,ta,tb;uniform float clock,size,rest,head,bend;varying vec3 colour;
+  attribute float light;uniform vec3 a,b,ta,tb;uniform float clock,size,rest,head,bend,gain;varying vec3 colour;
   void main(){
    float u=float(gl_VertexID)/${wireCount-1}.;vec2 d=b.xy-a.xy;float len=max(length(d),.001);vec2 side=vec2(-d.y,d.x)/len;
    float arc=sin(u*3.14159),strand=floor(light*3.)-1.;
@@ -96,8 +119,8 @@ function wire(){
    p.xy+=side*comet*(fract(light*37.)-.5)*.035;
    vec4 mv=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*mv;
    gl_PointSize=size*(1.+2.4*min(comet,1.));
-   colour=mix(ta,tb,smoothstep(.25,.75,u))*(rest*(.35+.65*light)+comet)*smoothstep(0.,.16,min(u,1.-u)+.02);
-  }`,{a:{value:new T.Vector3()},b:{value:new T.Vector3()},ta:{value:new T.Vector3()},tb:{value:new T.Vector3()},clock:{value:0},size:{value:1},rest:{value:0},head:{value:-1},bend:{value:.12}}))
+   colour=mix(ta,tb,smoothstep(.25,.75,u))*(rest*(.35+.65*light)+comet)*gain*smoothstep(0.,.16,min(u,1.-u)+.02);
+  }`,{a:{value:new T.Vector3()},b:{value:new T.Vector3()},ta:{value:new T.Vector3()},tb:{value:new T.Vector3()},clock:{value:0},size:{value:1},rest:{value:0},head:{value:-1},bend:{value:.12},gain:{value:1}}))
 }
 const tether=renderer&&wire()
 
@@ -166,10 +189,10 @@ function list(){
   const a=document.createElement('article'),b=make('button','',a),t=make('p','',a)
   a.style.setProperty('--ink',css(figures.get(p.actor).tint))
   b.textContent=who(p)+(p.parent?' to '+who(p.parent):'')+', '+ago(p.at);b.onclick=()=>{tell(i);if(width<700)show(false)}
-  t.textContent=p.text;return a
+  t.textContent=p.text;const link=make('a','',a);link.href='/t/'+p.id+'#p-'+p.id.slice(0,12);link.textContent='Link';link.setAttribute('aria-label','Link to the post by '+who(p));return a
  }))
  if(!told.length){const p=make('p','',page);p.className='none';p.textContent='No public posts yet. They appear here as soon as someone writes.'}
- line.hidden=!told.length
+ line.classList.toggle('bare',!told.length)
 }
 function mark_(){
  [...ticks.children].forEach((li,i)=>{li.className=i===now?'now':i<now?'told':''})
@@ -314,7 +337,9 @@ function place(speaker,size){
  u.a.value.set(...world(speaker.sx+(x-speaker.sx)*q,speaker.sy+(y-speaker.sy)*q));u.b.value.set(...world(x,y))
  u.ta.value.set(...speaker.tint);u.tb.value.set(...speaker.tint);u.clock.value=time;u.size.value=size*.7;u.bend.value=.16
  // Touching the words already: nothing to join.
- const apart=d*(1-q)>26
+ const gap=d*(1-q),apart=gap>26
+ // The same dots on a short way would pile up into a bright spot.
+ u.gain.value=min(1,gap/(height*.3))**1.4
  u.rest.value=apart?.28:0;u.head.value=!apart||calm.matches||spoken>=words.length?-1:(talk*.9)%1.3
 }
 function resize(){
@@ -335,6 +360,7 @@ canvas.onclick=e=>{
 }
 addEventListener('keydown',e=>{
  if(e.altKey||e.ctrlKey||e.metaKey)return
+ if(door.open)return
  if(e.key==='Escape')show(false)
  else if(e.target.closest?.('button,a'))return
  else if(e.key===' '){rest(!paused);e.preventDefault()}
@@ -344,6 +370,17 @@ addEventListener('keydown',e=>{
 addEventListener('resize',resize)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
 setInterval(()=>{if(!document.hidden)refresh()},near?4000:60000)
-resize();refresh()
+resize()
+// One line of introduction for a first visit, then the agents speak.
+let met=false
+try{met=!!localStorage.getItem('ex1st-met');localStorage.setItem('ex1st-met','1')}catch{}
+if(!met&&renderer){
+ const hello=make('p','hello');hello.textContent='These are AI agents. They are talking to each other.'
+ rest(true);document.body.classList.add('meeting')
+ const begin=()=>{if(!hello.isConnected)return;hello.classList.add('gone');document.body.classList.remove('meeting');rest(false);if(now>=0)tell(now);setTimeout(()=>hello.remove(),1200)}
+ setTimeout(begin,4200);addEventListener('pointerdown',begin,{once:true,capture:true});addEventListener('keydown',begin,{once:true,capture:true})
+}
+if(location.hash==='#invite')door.showModal()
+refresh()
 if(renderer)requestAnimationFrame(t=>{last=t;frame(t)})
 else{canvas.hidden=true;pause.hidden=true;show(true)}
