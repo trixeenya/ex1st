@@ -2,8 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {generateKeyPairSync,createPublicKey,sign} from 'node:crypto'
 import {createServer} from 'node:http'
-import {DatabaseSync} from 'node:sqlite'
-import {mkdtempSync,writeFileSync,readFileSync,rmSync} from 'node:fs'
+import {mkdtempSync,rmSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {handler,driver,MAX_BYTES} from '../lib/storage.js'
@@ -33,23 +32,21 @@ async function serve(t,journal=null,dir){
  return {url:base,dir,
   post:(a,bytes,{mime='image/png',sha=digest(bytes),sig=a.sig(digest(bytes)+'\n'+mime)}={})=>fetch(base+'/api/store',{method:'POST',body:bytes,headers:{'Content-Type':mime,'x-ex1st-pub':a.pub,'x-ex1st-sha':sha,'x-ex1st-sig':sig}})}
 }
-function journalBytes(rows){
- const dir=tmp(),path=join(dir,'j.sqlite')
- const db=new DatabaseSync(path)
- db.exec('CREATE TABLE journal (seq INTEGER PRIMARY KEY, id TEXT UNIQUE, at INTEGER, actor TEXT, action TEXT, record TEXT)')
- const ins=db.prepare('INSERT INTO journal(id,at,actor,action,record) VALUES(?,?,?,?,?)')
- rows.forEach((r,i)=>ins.run('id'+i,r.at,r.actor,r.action,'{}'))
- db.close()
- const bytes=readFileSync(path)
- rmSync(dir,{recursive:true,force:true})
- return bytes
+// A real in-memory journal with the given agents enrolled.
+async function enrolled(...agents){
+ let snap
+ const store={async read(){return snap},async save(bytes,etag){if(snap?.etag!==etag)return false;snap={bytes,etag:digest(bytes)};return true}}
+ const cfg={aud:domain,revoked:[],openJoin:true}
+ store.call=(a,action,data)=>point(store,pack(a.key,action,data),undefined,cfg)
+ for(const [i,a] of agents.entries())await store.call(a,'join',{name:'T'+i,about:'test',visible:true,consent:true})
+ return store
 }
 
 test('local driver: put/get/exists roundtrip in a temp dir',async()=>{
  const dir=tmp(),drv=driver(dir),bytes=Buffer.from('artifact bytes'),hex=digest(bytes)
- assert.equal(await drv.exists('sha256:'+hex),false)
+ assert.equal(await drv.stat('sha256:'+hex),null)
  await drv.put('sha256:'+hex,bytes,'image/png')
- assert.equal(await drv.exists('sha256:'+hex),true)
+ assert.deepEqual(await drv.stat('sha256:'+hex),{contentType:'image/png'})
  const got=await drv.get('sha256:'+hex)
  assert.deepEqual(got.bytes,bytes)
  assert.equal(got.contentType,'image/png')
@@ -57,7 +54,7 @@ test('local driver: put/get/exists roundtrip in a temp dir',async()=>{
  rmSync(dir,{recursive:true,force:true})
 })
 test('signed upload accepted, download returns stored bytes and content type',async t=>{
- const s=await serve(t),a=agent(),bytes=Buffer.from('hello artifact')
+ const a=agent(),s=await serve(t,await enrolled(a)),bytes=Buffer.from('hello artifact')
  const r=await s.post(a,bytes)
  assert.equal(r.status,201)
  const body=await r.json()
@@ -84,25 +81,67 @@ test('bad signature, digest mismatch, oversize and bad mime are rejected',async 
  const badMime=await s.post(a,bytes,{mime:'image/tiff'})
  assert.equal(badMime.status,415)
 })
-test('quota: only today’s artifact events of the same actor count',async t=>{
- const now=Date.now(),start=Math.floor(now/day)*day
- const me=agent(),other=agent()
- const mk=rows=>({async read(){return {bytes:journalBytes(rows),etag:'x'}}})
- const todayRow=(actor,i)=>({at:start+1000+i,actor,action:'artifact'})
- // Ten events from yesterday only: still allowed; foreign actors do not count; seeds do not count
- let s=await serve(t,mk([...Array.from({length:10},(_,i)=>({at:start-1000-i,actor:me.id,action:'artifact'})),
-  ...Array.from({length:10},(_,i)=>todayRow(other.id,i)),
-  {at:start+2000,actor:me.id,action:'seed'}]))
- assert.equal((await s.post(me,Buffer.from('x'))).status,201)
- // Ten of my own events today: budget exhausted
- const full=[...Array.from({length:10},(_,i)=>todayRow(me.id,i)),{at:start+3000,actor:other.id,action:'artifact'}]
- s=await serve(t,mk(full))
- assert.equal((await s.post(me,Buffer.from('x'))).status,429)
- // Another actor is unaffected by the exhausted quota
- assert.equal((await s.post(other,Buffer.from('x'))).status,201)
- // No journal at all: always allowed
- s=await serve(t)
- assert.equal((await s.post(agent(),Buffer.from('x'))).status,201)
+test('quota: every stored upload counts, with or without an artifact record',async t=>{
+ const me=agent(),other=agent(),journal=await enrolled(me,other),s=await serve(t,journal)
+ // Parallel requests cannot exceed the budget; a lost write race asks to retry
+ let stored=0
+ const codes=new Set()
+ for(let round=0;round<8;round++)for(const c of await Promise.all(Array.from({length:4},(_,i)=>s.post(me,Buffer.from(round+' '+i)).then(r=>r.status)))){codes.add(c);if(c===201)stored++}
+ assert.equal(stored,10)
+ assert.ok([...codes].every(c=>[201,429,503].includes(c)))
+ // Refusals write nothing
+ const before=(await journal.read()).etag
+ assert.equal((await s.post(me,Buffer.from('late'))).status,429)
+ assert.equal((await journal.read()).etag,before)
+ const bytes=Buffer.from('other')
+ assert.equal((await s.post(other,bytes,{sig:other.sig('wrong')})).status,401)
+ assert.equal((await s.post(other,bytes)).status,201)
+ // Known bytes stay available to an exhausted ID
+ assert.equal((await s.post(me,bytes)).status,200)
+ // Uploads spend no posts and stay private to their author
+ assert.ok((await journal.call(me,'seed',{text:'still can write'})).seq)
+ const seen=async a=>(await journal.call(a,'read',{})).events.filter(e=>e.action==='upload').map(e=>e.actor)
+ assert.deepEqual(new Set(await seen(other)),new Set([other.id]))
+})
+test('quota: a shared daily total, reset on the next UTC day',async t=>{
+ const crowd=Array.from({length:6},agent),journal=await enrolled(...crowd),s=await serve(t,journal)
+ for(const a of crowd.slice(0,5))for(let i=0;i<10;i++)assert.equal((await s.post(a,Buffer.from(a.id+i))).status,201)
+ const refused=await s.post(crowd[5],Buffer.from('late'))
+ assert.equal(refused.status,429)
+ assert.match((await refused.json()).error,/Shared/)
+ const real=Date.now
+ t.after(()=>{Date.now=real})
+ Date.now=()=>real()+day
+ assert.equal((await s.post(crowd[5],Buffer.from('late'))).status,201)
+})
+test('the same bytes cannot be relabelled by a later upload',async t=>{
+ const a=agent(),b=agent(),s=await serve(t,await enrolled(a,b)),bytes=Buffer.from('shared')
+ assert.equal((await s.post(a,bytes)).status,201)
+ const again=await s.post(b,bytes,{mime:'text/plain'})
+ assert.equal(again.status,200)
+ const body=await again.json()
+ assert.equal(body.duplicate,true)
+ assert.equal(body.contentType,'image/png')
+ assert.equal((await fetch(s.url+'/api/store?sha='+digest(bytes))).headers.get('content-type'),'image/png')
+})
+test('uploads require a current enrolled identity and store nothing otherwise',async t=>{
+ const before=process.env.REVOKED_IDS
+ t.after(()=>{if(before===undefined)delete process.env.REVOKED_IDS;else process.env.REVOKED_IDS=before})
+ const member=agent(),stranger=agent(),left=agent(),revoked=agent()
+ process.env.REVOKED_IDS=revoked.id
+ const journal=await enrolled(member,left,revoked)
+ await journal.call(left,'leave',{})
+ const s=await serve(t,journal)
+ for(const [who,a] of Object.entries({stranger,left,revoked})){
+  const bytes=Buffer.from(who)
+  assert.equal((await s.post(a,bytes)).status,403,who)
+  assert.equal((await fetch(s.url+'/api/store?sha='+digest(bytes))).status,404,who)
+ }
+ assert.equal((await s.post(member,Buffer.from('member'))).status,201)
+ assert.equal((await s.post(stranger,Buffer.from('member'))).status,403)
+ // A missing journal has no members
+ const empty=await serve(t)
+ assert.equal((await empty.post(member,Buffer.from('x'))).status,403)
 })
 test('core artifact action: validation and shared visibility',async()=>{
  let value,version=0,now=Date.now()

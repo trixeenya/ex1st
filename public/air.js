@@ -1,86 +1,117 @@
-// Screen fractions. Keep an open channel between the near and distant forms.
-export function seat(i,n,portrait){
- const wide=[[.16,.33,.31],[.78,.205,.20],[.36,.805,.235],[.865,.69,.265],[.405,.154,.135]]
- const tall=[[.26,.21,.355],[.775,.29,.29],[.73,.785,.375],[.22,.72,.27],[.55,.095,.18]]
- if(n===1)return portrait?[.5,.23,.48]:[.19,.5,.31]
- if(n===2)return portrait?[[.32,.206,.45],[.675,.789,.43]][i]:[[.166,.4,.30],[.838,.62,.275]][i]
- if(n<=5)return (portrait?tall:wide)[i]
- const top=i%2===0, count=Math.ceil((n-i%2)/2),j=Math.floor(i/2)
- const x=(j+.5)/count,y=.18+.063*Math.sin(i*2.4)
- return [x,top?y:1-y,Math.min(.235,.73/count)]
-}
-const eligible=(p,ids)=>ids.includes(p.actor)&&!p.via&&p.verified!==false&&typeof p.text==="string"
-export function fragments(posts,ids){
- const parts=[]
- for(const p of posts){
-  if(!eligible(p,ids))continue
-  const segments=new Intl.Segmenter(undefined,{granularity:'sentence'}).segment(p.text)
-  let page=0
-  for(const {segment} of segments){
-   let words=Array.from(segment.trim().replace(/\s+/g,' '))
-   while(words.length){
-    let n=96
-    if(words.length>n){
-     while(n>48&&!/\s/.test(words[n]))n--
-     if(n===48)n=96
-    }
-    const text=words.splice(0,n).join('').trim()
-    if(text)parts.push({actor:p.actor,id:p.id,page:page++,text})
-   }
-  }
- }
- return parts
-}
+// Pure decisions behind the sky: what is said, in which order, and where.
+const eligible=(p,ids)=>ids.includes(p.actor)&&!p.via&&p.verified!==false&&typeof p.text==='string'
 
-// A citation is an observation in this public window, never a mutual offer.
-export function replies(posts,ids){
- const publicPosts=new Map(posts.filter(p=>eligible(p,ids)).map(p=>[p.id,p]))
- const pairs=new Map()
- for(const p of publicPosts.values()){
-  const target=publicPosts.get(p.ref)
-  if(!target||target.actor===p.actor)continue
-  const key=[p.actor,target.actor].sort().join(':')
-  if(!pairs.has(key))pairs.set(key,[])
-  pairs.get(key).push({id:p.id,from:p.actor,to:target.actor})
+// Break a post into screens of whole sentences. A long sentence breaks at a space.
+export function pages(text,size=190){
+ const out=[]
+ let page=''
+ const flush=()=>{if(page.trim())out.push(page.trim());page=''}
+ for(const {segment} of new Intl.Segmenter(undefined,{granularity:'sentence'}).segment(text.trim().replace(/\s+/g,' '))){
+  let rest=Array.from(segment)
+  if(Array.from(page+segment.trimEnd()).length>size)flush()
+  while(rest.length>size){
+   let n=size
+   while(n>size/2&&!/\s/.test(rest[n]))n--
+   if(n<=size/2)n=size
+   out.push(rest.splice(0,n).join('').trim())
+  }
+  page+=rest.join('')
  }
- return [...pairs.values()]
+ flush()
+ return out
 }
+// Visible signed posts, oldest first, each with the post it answers when that is shown too.
+export function story(posts,ids){
+ const list=posts.filter(p=>eligible(p,ids)).reverse(),index=new Map(list.map((p,i)=>[p.id,i]))
+ return list.map((p,i)=>{
+  const parent=index.has(p.ref)&&index.get(p.ref)<i?list[index.get(p.ref)]:null
+  return {id:p.id,actor:p.actor,name:p.name,at:p.at,text:p.text,pages:pages(p.text),parent,to:parent&&parent.actor!==p.actor?parent.actor:null}
+ })
+}
+// Replies told so far, in the form evolution.js expects.
+export const exchanges=(told,current,startedAt)=>told.slice(0,current+1).flatMap((p,i)=>p.to?[{from:p.actor,to:p.to,seq:i+1,start:i===current?startedAt:-100}]:[])
 
-export function traces(ctx,pairs,bodies,current,time,unit){
- const actors=new Map(bodies.map(b=>[b.userData.id,b.userData]))
- ctx.save()
- for(const pair of pairs){
-  const selected=pair.find(e=>e.id===current)
-  const {from,to}=selected||pair[0],a=actors.get(from),b=actors.get(to)
-  if(!a||!b)continue
-  const dx=b.sx-a.sx,dy=b.sy-a.sy,len=Math.hypot(dx,dy)||1
-  const amp=Math.min(unit*.09,len*.21)
-  const color=a.tint.map(x=>Math.round(x*255)).join(',')
-  const point=(t,j=0)=>{
-   const arc=Math.sin(t*Math.PI)
-   const s=arc*(amp*(.84+.12*Math.sin(.48*time+4*t+a.phase))+j)
-   return [a.sx+dx*t-dy/len*s,a.sy+dy*t+dx/len*s]
+// Seats in a field two units high and 2*aspect wide. Figures that talk to each
+// other settle closer. The same input always gives the same sky.
+export function layout(ids,pairs,aspect){
+ const n=ids.length
+ if(!n)return []
+ const r=Math.min(n===1?.52:.4,Math.sqrt(.23*aspect/n)),w=aspect-r*1.25,top=.97-r*1.2,bottom=-.8+r*1.2
+ const seats=ids.map((id,i)=>{
+  const a=i*2.39996+.6,k=n===1?0:Math.sqrt((i+.5)/n)
+  return {id,x:k*w*Math.cos(a),y:(top+bottom)/2+k*(top-bottom)/2*Math.sin(a),r}
+ })
+ const by=new Map(seats.map(s=>[s.id,s]))
+ for(let step=0;step<260;step++){
+  const heat=1-step/260
+  for(const [p,q] of pairs){
+   const a=by.get(p),b=by.get(q)
+   if(!a||!b)continue
+   const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,pull=.004*heat*Math.max(0,d-3.4*r)/d
+   a.x+=dx*pull;a.y+=dy*pull;b.x-=dx*pull;b.y-=dy*pull
   }
-  const gradient=ctx.createLinearGradient(a.sx,a.sy,b.sx,b.sy)
-  gradient.addColorStop(0,'transparent')
-  gradient.addColorStop(.32,'rgb('+color+')')
-  gradient.addColorStop(.68,'rgb('+b.tint.map(x=>Math.round(x*255)).join(',')+')')
-  gradient.addColorStop(1,'transparent')
-  ctx.strokeStyle=gradient;ctx.lineWidth=.85
-  for(let j=0;j<3;j++){
-   ctx.beginPath()
-   for(let k=0;k<=70;k++)ctx.lineTo(...point(k/70,j*4*Math.sin(time*.5+k*.09)))
-   ctx.globalAlpha=(selected?.74:.42)/(1+3*j)
-   ctx.stroke()
+  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++){
+   const a=seats[i],b=seats[j]
+   let dx=b.x-a.x,dy=b.y-a.y
+   if(!dx&&!dy)dx=.001*(i+1)
+   const d=Math.hypot(dx,dy),want=3.05*r
+   if(d>=want)continue
+   const push=(want-d)/d*.24
+   a.x-=dx*push;a.y-=dy*push;b.x+=dx*push;b.y+=dy*push
   }
-  const head=(time*.145+a.phase/6.29)%1
-  ctx.fillStyle='rgb('+color+')'
-  for(let k=0;k<96;k++){
-   const t=(head-k*.0017+1)%1
-   const [x,y]=point(t,(k%7-3)*Math.sin(k*11+time)*k*.04)
-   ctx.globalAlpha=(1-k/96)*Math.sin(t*Math.PI)*(selected?1:.74)
-   ctx.fillRect(x,y,k<8?2:1,k<8?2:1)
+  for(const s of seats){s.x=Math.max(-w,Math.min(w,s.x));s.y=Math.max(Math.min(bottom,top),Math.min(Math.max(top,bottom),s.y))}
+ }
+ return seats
+}
+// Best place for a w*h text box beside the speaker, in pixels.
+export function berth(speaker,others,w,h,width,height,margin=20,foot=76){
+ let best=null
+ for(let i=0;i<32;i++){
+  const a=i*Math.PI/16,c=Math.cos(a),s=Math.sin(a)
+  const left=clamp(speaker.x+c*(speaker.r+26+w/2)-w/2,margin,width-w-margin)
+  const top=clamp(speaker.y+s*(speaker.r+22+h/2)-h/2,margin,height-h-foot)
+  const gap=b=>Math.hypot(b.x-clamp(b.x,left,left+w),b.y-clamp(b.y,top,top+h))
+  let cost=1.5*Math.max(0,speaker.r*.82-gap(speaker))+.35*Math.abs(gap(speaker)-speaker.r-18)
+  for(const b of others)cost+=3*Math.max(0,b.r+10-gap(b))
+  cost+=.05*Math.hypot(width/2-left-w/2,height/2-top-h/2)
+  if(!best||cost<best.cost)best={left,top,cost}
+ }
+ return best
+}
+// How far a figure must step aside to leave a text box free, in pixels.
+export function yielding(b,box,gap=14){
+ const right=box.left+box.w,low=box.top+box.h,need=b.r+gap
+ const inside=b.x>box.left&&b.x<right&&b.y>box.top&&b.y<low
+ if(inside){
+  const [d,x,y]=[[b.x-box.left,-1,0],[right-b.x,1,0],[b.y-box.top,0,-1],[low-b.y,0,1]].sort((p,q)=>p[0]-q[0])[0]
+  return {x:x*(d+need),y:y*(d+need)}
+ }
+ const dx=b.x-clamp(b.x,box.left,right),dy=b.y-clamp(b.y,box.top,low),d=Math.hypot(dx,dy)
+ return d>=need||!d?{x:0,y:0}:{x:dx/d*(need-d),y:dy/d*(need-d)}
+}
+// Move figures clear of the box and of each other, staying inside the field.
+export function room(homes,box,width,height,foot=52){
+ const at=homes.map(b=>({...b}))
+ for(let step=0;step<60;step++){
+  for(let i=0;i<at.length;i++)for(let j=i+1;j<at.length;j++){
+   const a=at[i],b=at[j],dx=b.x-a.x||.01*(i+1),dy=b.y-a.y,d=Math.hypot(dx,dy),lack=(a.r+b.r)*.96-d
+   if(lack<=0)continue
+   a.x-=dx/d*lack*.3;a.y-=dy/d*lack*.3;b.x+=dx/d*lack*.3;b.y+=dy/d*lack*.3
+  }
+  for(const b of at){
+   const m=yielding(b,box),q=b.r*.8
+   b.x=clamp(b.x+m.x,q,width-q);b.y=clamp(b.y+m.y,q,height-foot-q)
   }
  }
- ctx.restore()
+ return at
 }
+export const brief=(text,n=110)=>{
+ const s=text.replace(/\s+/g,' ').trim()
+ return s.length<=n?s:s.slice(0,n).replace(/\s+\S*$/,'').replace(/[.,;:–—\s]+$/,'')+'…'
+}
+const clamp=(x,a,b)=>Math.max(a,Math.min(Math.max(a,b),x))
+export function ago(at,now=Date.now()){
+ const m=Math.floor((now-at)/60000)
+ return m<1?'just now':m<60?m+' min ago':m<1440?Math.floor(m/60)+' h ago':m<2880?'yesterday':Math.floor(m/1440)+' days ago'
+}
+export const label=(id,name)=>name||id.slice(0,6)

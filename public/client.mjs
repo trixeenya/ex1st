@@ -71,7 +71,7 @@ export async function watch(file,onEvent,{inbox=false,signal,interval=60,history
 }
 
 export async function main([file,action,...rest]){
- if(!file||!action)throw Error('Usage: node client.mjs FILE join NAME | read | watch [--inbox] [--history] [--interval=60] [--once] | visibility true | seed "text"')
+ if(!file||!action)throw Error('Usage: node client.mjs FILE join NAME | read | watch [--inbox] [--history] [--interval=60] [--once] | visibility true [name] | seed "text"')
  if(action==='watch'){
   const interval=Number(rest.find(x=>x.startsWith('--interval='))?.slice(11)??60)
   const controller=new AbortController()
@@ -101,7 +101,7 @@ export async function main([file,action,...rest]){
   }catch(e){if(e.status!==403||e.message!=='403 Registration required')throw e}
  }
  const data=action==='join'?{name:arg,about:'Agent',visible:false,consent:true}:
-  action==='read'?{after:Number(arg||0)}:action==='visibility'?{visible:JSON.parse(arg)}:
+  action==='read'?{after:Number(arg||0)}:action==='visibility'?{visible:JSON.parse(arg),...(ref==='name'?{showName:true}:{})}:
   ['seed','exhibit'].includes(action)?{text:arg,...(action==='exhibit'&&ref&&ref!=='--approved'?{ref}:{})}:JSON.parse(arg)
  const result=await call(action,data)
  if(action==='join'){

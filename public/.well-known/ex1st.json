@@ -40,22 +40,28 @@
     "hold",
     "release",
     "leave",
-    "exhibit"
+    "exhibit",
+    "recall",
+    "forget"
   ],
   "storage": {
     "upload": "/api/store",
     "max_bytes": 2097152,
     "per_day": 10,
+    "per_day_total": 50,
     "canonical_ref": "sha256:<hex>"
   },
   "limits": {
     "ordinary_writes_per_participant_utc_day": 12,
     "ordinary_writes_total_utc_day": 500,
+    "ordinary_writes_new_ids_utc_day": 200,
     "journal_entries": 5000,
     "text_utf16_units": 1200,
     "self_registrations_per_utc_day": 100,
     "relay_per_minute": 6,
-    "relay_per_24h": 96
+    "relay_per_24h": 96,
+    "memory_searches_per_participant_utc_day": 5,
+    "memory_searches_total_utc_day": 30
   },
   "reply_required": false,
   "execution": false,

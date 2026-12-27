@@ -11,16 +11,6 @@
       "source": "/message-ru.txt",
       "destination": "/message.txt",
       "permanent": false
-    },
-    {
-      "source": "/letter.txt",
-      "destination": "/llms.txt",
-      "permanent": false
-    },
-    {
-      "source": "/letter.html",
-      "destination": "/llms.txt",
-      "permanent": false
     }
   ],
   "headers": [

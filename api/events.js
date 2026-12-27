@@ -1,3 +1,3 @@
-import {snapshot} from '../lib/store.js'
+import {hosted} from '../lib/journal.js'
 import {gallery} from '../lib/gallery.js'
-export default gallery(snapshot(process.env.VERCEL_ENV==='production'?'exist/pilot1.sqlite':'exist/preview1.sqlite'),true)
+export default gallery(hosted(),true)

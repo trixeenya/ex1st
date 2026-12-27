@@ -6,6 +6,8 @@ import {handler} from '../lib/http.js'
 import {handler as storeHandler,driver} from '../lib/storage.js'
 import {digest} from '../lib/point.js'
 import {gallery} from '../lib/gallery.js'
+// Never reach the live Blob store, even if its token is in the environment.
+process.env.LOCAL='1'
 const path=process.env.EX1ST_DB||'dev.sqlite'
 const read=()=>existsSync(path)?readFileSync(path):null
 const store={
@@ -13,10 +15,7 @@ const store={
  async save(bytes,tag){const b=read();if((b?digest(b):undefined)!==tag)return false;writeFileSync(path,bytes);return true}
 }
 const api=handler(store,'localhost',['test-one','test-two','test-three','test-four'].map(digest),true)
-const storeApi=storeHandler(driver('./storage'),{
- async read(){const bytes=read();return bytes?{bytes,etag:digest(bytes)}:null},
- async save(){return false}
-})
+const storeApi=storeHandler(driver('./storage'),store)
 createServer((req,res)=>{
  const uri=new URL(req.url,'http://localhost').pathname
  if(uri==='/mcp'||uri==='/api/mcp')return mcp(store,true)(req,res)

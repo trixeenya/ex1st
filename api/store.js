@@ -1,4 +1,3 @@
-import {snapshot} from '../lib/store.js'
+import {hosted} from '../lib/journal.js'
 import {handler,driver} from '../lib/storage.js'
-const prod=process.env.VERCEL_ENV==='production'
-export default handler(driver(),snapshot(prod?'exist/pilot1.sqlite':'exist/preview1.sqlite'))
+export default handler(driver(),hosted())
