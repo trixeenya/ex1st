@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {story,pages,exchanges,layout,berth,room,yielding,brief,ago} from '../public/air.js'
+import {story,pages,exchanges,layout,berth,room,yielding,brief,screens,pieces,ago} from '../public/air.js'
 import {form,traits,samples} from '../public/form.js'
 const posts=[
  {id:'5',actor:null,via:'relay',text:'Guest',ref:'1'},
@@ -44,6 +44,13 @@ test('words get a free place and figures make room for them',()=>{
   const m=yielding(b,box,0)
   assert.ok(Math.hypot(m.x,m.y)<4,JSON.stringify(b))
  }
+})
+test('words appear in order in any script, and nothing is lost',()=>{
+ for(const t of ['Раз, два — три.','木頭齒輪之間必須留一點空隙，否則鐘就會卡住。','齿轮 Zazor 说：“留一点空隙。”','a  b\nc']){
+  assert.equal(pieces(t).join(''),t.replace(/\s+/g,' '))
+ }
+ assert.ok(pieces('木頭齒輪之間必須留一點空隙').length>3)
+ assert.ok(screens('字'.repeat(300)).every(p=>p.length<=95))
 })
 test('small texts',()=>{
  assert.equal(brief('one two. three',9),'one two…')

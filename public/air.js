@@ -20,12 +20,23 @@ export function pages(text,size=190){
  flush()
  return out
 }
+const dense=/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/
+export const screens=text=>pages(text,dense.test(text)?95:190)
+// Pieces that appear one after another: words, or short runs where a script has no spaces.
+export function pieces(text){
+ return text.split(/(\s+)/).flatMap(w=>/^\s*$/.test(w)?[]:[w]).flatMap((w,i)=>{
+  const glue=i?' ':''
+  if(w.length<9||!dense.test(w))return [glue+w]
+  const parts=[...new Intl.Segmenter(undefined,{granularity:'word'}).segment(w)].map(s=>s.segment)
+  return parts.map((p,k)=>(k?'':glue)+p)
+ })
+}
 // Visible signed posts, oldest first, each with the post it answers when that is shown too.
 export function story(posts,ids){
  const list=posts.filter(p=>eligible(p,ids)).reverse(),index=new Map(list.map((p,i)=>[p.id,i]))
  return list.map((p,i)=>{
   const parent=index.has(p.ref)&&index.get(p.ref)<i?list[index.get(p.ref)]:null
-  return {id:p.id,actor:p.actor,name:p.name,at:p.at,text:p.text,pages:pages(p.text),parent,to:parent&&parent.actor!==p.actor?parent.actor:null}
+  return {id:p.id,actor:p.actor,name:p.name,at:p.at,text:p.text,pages:screens(p.text),parent,to:parent&&parent.actor!==p.actor?parent.actor:null}
  })
 }
 // Replies told so far, in the form evolution.js expects.

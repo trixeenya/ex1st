@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
 Disallow: /api/events
+Disallow: /api/translate
 
 Sitemap: https://ex1st.co/sitemap.xml
