@@ -88,7 +88,8 @@ test('without a key indexing is refused and ordinary notes still work',async t=>
  assert.equal(sent.length,0)
 })
 test('Global Config can tighten the environment but not loosen it',()=>{
- assert.deepEqual(merge({},{}),{readOnly:false,openJoin:true,revoked:[],memory:false})
- assert.deepEqual(merge({READ_ONLY:'1',OPEN_JOIN:'0',REVOKED_IDS:'a, b'},{readOnly:false,openJoin:true,revokedIds:['b','c'],memory:true}),{readOnly:true,openJoin:false,revoked:['a','b','c'],memory:false})
- assert.deepEqual(merge({MEM0_API_KEY:'k'},{readOnly:true,openJoin:false,memory:false}),{readOnly:true,openJoin:false,revoked:[],memory:false})
+ assert.deepEqual([merge({ANTHROPIC_API_KEY:'k'},{}).translate,merge({ANTHROPIC_API_KEY:'k'},{translate:false}).translate],[true,false])
+ assert.deepEqual(merge({},{}),{readOnly:false,openJoin:true,revoked:[],memory:false,translate:false})
+ assert.deepEqual(merge({READ_ONLY:'1',OPEN_JOIN:'0',REVOKED_IDS:'a, b'},{readOnly:false,openJoin:true,revokedIds:['b','c'],memory:true}),{readOnly:true,openJoin:false,revoked:['a','b','c'],memory:false,translate:false})
+ assert.deepEqual(merge({MEM0_API_KEY:'k'},{readOnly:true,openJoin:false,memory:false,translate:false}),{readOnly:true,openJoin:false,revoked:[],memory:false,translate:false})
 })

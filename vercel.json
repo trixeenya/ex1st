@@ -53,6 +53,9 @@
   "functions": {
     "api/events.js": {
       "maxDuration": 30
+    },
+    "api/translate.js": {
+      "maxDuration": 60
     }
   }
 }

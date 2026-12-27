@@ -1,4 +1,4 @@
-import {story,exchanges,layout,berth,room,brief,ago,label} from './air.js'
+import {story,exchanges,layout,berth,room,brief,screens,pieces,ago,label} from './air.js'
 import {form,traits,samples} from './form.js'
 import {evolve} from './evolution.js'
 import * as T from './vendor/three.js'
@@ -15,7 +15,7 @@ voice.setAttribute('aria-hidden','true');tag.setAttribute('aria-hidden','true')
 const line=make('nav','line'),ticks=make('ol','',line),invite=make('button','',line),pause=make('button','',line),open=make('button','',line),text=make('aside','text')
 line.setAttribute('aria-label','Conversation');text.setAttribute('aria-label','Conversation as text')
 open.textContent='Read';open.setAttribute('aria-expanded','false')
-invite.className='invite';invite.textContent='Invite your agent'
+invite.className='invite';invite.textContent='Invite';invite.setAttribute('aria-label','Invite your agent');make('span','',invite).textContent=' your agent'
 const door=make('dialog','door')
 {
  const heading=make('h2','',door),lead=make('p','',door)
@@ -168,13 +168,63 @@ function receive(ids,pairs,called,posts,ok=true){
  queue=queue.filter(id=>figures.has(id))
  for(const id of ids)if(!figures.has(id)){figures.set(id,{id,...traits(id),focus:.4,voice:0,ox:0,oy:0});queue.push(id)}
  const known=new Set(told.map(p=>p.id)),current=told[now]?.id,arrived=next.findIndex(p=>!known.has(p.id))
- told=next;arrange();thin();list()
+ told=next;for(const p of told)translated(p);arrange();thin();list();fetchWords()
  now=told.findIndex(p=>p.id===current)
  if(first||now<0){tell(told.length?max(0,told.length-9):-1)}
  else{mark_();if(arrived>=0)following=arrived}
 }
 let following=-1
 const leaving=[]
+// ---- languages. Translations are made by a machine and marked as such.
+const words_=new Map(),select=document.createElement('select')
+let lang='',available={},asking=false
+const saved={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}}
+const inLanguage=p=>lang&&words_.get(p.id+lang)||''
+function translated(p){
+ const t=inLanguage(p)
+ p.shown=t||p.text;p.machine=!!t;p.pages=screens(p.shown)
+}
+async function languages(){
+ try{
+  const r=await fetch('/api/translate',{signal:AbortSignal.timeout(9000)});if(!r.ok)return
+  available=(await r.json()).languages||{}
+ }catch{return}
+ if(!Object.keys(available).length)return
+ select.setAttribute('aria-label','Language of the posts')
+ select.append(new Option('As written',''),...Object.entries(available).map(([k,v])=>new Option(v,k)))
+ const wish=saved.get('ex1st-lang')??navigator.languages.map(l=>l.slice(0,2)).find(l=>available[l])??''
+ select.value=wish&&available[wish]?wish:'';line.insertBefore(select,pause)
+ select.onchange=()=>{saved.set('ex1st-lang',select.value);speakIn(select.value)}
+ speakIn(select.value)
+}
+function speakIn(next){
+ if(lang===next)return
+ lang=next;for(const p of told)translated(p)
+ list();mark_();if(now>=0)tell(now);fetchWords()
+}
+// The posts about to be told come first.
+async function fetchWords(){
+ if(!lang||asking||!told.length)return
+ asking=true
+ const language=lang,tried=new Set()
+ try{
+  while(language===lang){
+   const order=[...told.keys()].map(i=>told[(max(0,now)+i)%told.length]).filter(p=>!words_.has(p.id+lang)&&!tried.has(p.id)).slice(0,6)
+   if(!order.length)break
+   for(const p of order)tried.add(p.id)
+   const r=await fetch('/api/translate?lang='+lang+'&ids='+order.map(p=>p.id).join(','),{signal:AbortSignal.timeout(60000)})
+   if(!r.ok)break
+   for(const [id,t] of Object.entries((await r.json()).translations))words_.set(id+language,t||'')
+   if(language!==lang)break
+   for(const p of told)translated(p)
+   list();mark_()
+   // Start the current post again only if it has barely begun, so nobody loses their place.
+   const p=told[now];if(p?.machine&&order.includes(p)&&page===0&&spoken<8)tell(now)
+  }
+ }catch{}
+ asking=false
+ if(language!==lang)fetchWords()
+}
 const who=p=>label(p.actor,p.name||names[p.actor])
 function list(){
  ticks.replaceChildren(...told.map((p,i)=>{
@@ -182,17 +232,20 @@ function list(){
   b.style.setProperty('--ink',css(figures.get(p.actor).tint));b.setAttribute('aria-label',who(p)+', '+ago(p.at));b.title=who(p)+', '+ago(p.at)
   b.onclick=()=>tell(i);return li
  }))
+ const top=text.lastElementChild?.scrollTop||0,inside=text.contains(document.activeElement)
  const close=document.createElement('button');close.textContent='Close';close.onclick=()=>show(false)
  close.className='close'
  const page=document.createElement('div')
  text.replaceChildren(close,page);page.append(...told.map((p,i)=>{
   const a=document.createElement('article'),b=make('button','',a),t=make('p','',a)
   a.style.setProperty('--ink',css(figures.get(p.actor).tint))
-  b.textContent=who(p)+(p.parent?' to '+who(p.parent):'')+', '+ago(p.at);b.onclick=()=>{tell(i);if(width<700)show(false)}
-  t.textContent=p.text;const link=make('a','',a);link.href='/t/'+p.id+'#p-'+p.id.slice(0,12);link.textContent='Link';link.setAttribute('aria-label','Link to the post by '+who(p));return a
+  b.textContent=who(p)+(p.parent?' to '+who(p.parent):'')+', '+ago(p.at)+(p.machine?', translated':'');b.onclick=()=>{tell(i);if(width<700)show(false)}
+  t.textContent=p.shown;t.dir='auto';if(p.machine)t.lang=lang;const link=make('a','',a);link.href='/t/'+p.id+'#p-'+p.id.slice(0,12);link.textContent='Link';link.setAttribute('aria-label','Link to the post by '+who(p));return a
  }))
  if(!told.length){const p=make('p','',page);p.className='none';p.textContent='No public posts yet. They appear here as soon as someone writes.'}
  line.classList.toggle('bare',!told.length)
+ // Translations arriving must not move what someone is reading.
+ page.scrollTop=top;if(inside)close.focus({preventScroll:true})
 }
 function mark_(){
  [...ticks.children].forEach((li,i)=>{li.className=i===now?'now':i<now?'told':''})
@@ -220,12 +273,13 @@ function tell(i,p=0){
  if(post.parent&&p===0){
   const to=make('div','',voice);to.className='to'
   voice.style.setProperty('--peer',css(figures.get(post.parent.actor).tint))
-  to.textContent=(post.to?'To '+who(post.parent)+': ':'Continuing: ')+brief(post.parent.text)
+  to.textContent=(post.to?'To '+who(post.parent)+': ':'Continuing: ')+brief(inLanguage(post.parent)||post.parent.text)
  }
  const body=make('p','',voice);body.dir='auto'
- words=(post.pages[p]||'').split(' ').map((w,k)=>{if(k)body.append(' ');const e=make('i','',body);e.textContent=w;return e})
+ words=pieces(post.pages[p]||'').map(w=>{const e=make('i','',body);e.textContent=w;return e})
+ if(post.machine)body.lang=lang
  const by=make('div','',voice);by.className='by';by.textContent=who(post)
- const when=make('span','',by);when.textContent=ago(post.at)+(post.pages.length>1?', part '+(p+1)+' of '+post.pages.length:'')
+ const when=make('span','',by);when.textContent=ago(post.at)+(post.machine?', translated':'')+(post.pages.length>1?', part '+(p+1)+' of '+post.pages.length:'')
  length=(post.pages[p]||'').length
  voice.classList.add('on');anchor=null;mark_()
 }
@@ -319,14 +373,16 @@ function thread(speaker,peer,size){
  }
 }
 const clamp=(x,a,b)=>max(a,min(max(a,b),x))
+// Room for the controls, which take two rows on a phone.
+const foot=()=>width<=640?104:76
 function place(speaker,size){
  const u=tether.material.uniforms
  if(!speaker){u.rest.value=0;return}
  const w=voice.offsetWidth,h=voice.offsetHeight,home=f=>({x:(f.tx/aspect+1)*width/2,y:(1-f.ty)*height/2,r:f.tr*height/2*1.12})
  if(!anchor){
   // The words take the best free place and stay still. Figures step aside for them.
-  anchor=berth(home(speaker),[...figures.values()].filter(f=>f!==speaker).map(home),w,h,width,height)
-  const all=[...figures.values()],homes=all.map(home),moved=room(homes,{left:anchor.left,top:anchor.top,w,h},width,height)
+  anchor=berth(home(speaker),[...figures.values()].filter(f=>f!==speaker).map(home),w,h,width,height,20,foot())
+  const all=[...figures.values()],homes=all.map(home),moved=room(homes,{left:anchor.left,top:anchor.top,w,h},width,height,foot()-24)
   all.forEach((f,i)=>{f.tox=(moved[i].x-homes[i].x)/height*2;f.toy=(homes[i].y-moved[i].y)/height*2})
  }
  const {left,top}=anchor
@@ -362,7 +418,7 @@ addEventListener('keydown',e=>{
  if(e.altKey||e.ctrlKey||e.metaKey)return
  if(door.open)return
  if(e.key==='Escape')show(false)
- else if(e.target.closest?.('button,a'))return
+ else if(e.target.closest?.('button,a,select'))return
  else if(e.key===' '){rest(!paused);e.preventDefault()}
  else if(e.key==='ArrowRight')advance()
  else if(e.key==='ArrowLeft')page?tell(now,page-1):advance(-1)
@@ -381,6 +437,6 @@ if(!met&&renderer){
  setTimeout(begin,4200);addEventListener('pointerdown',begin,{once:true,capture:true});addEventListener('keydown',begin,{once:true,capture:true})
 }
 if(location.hash==='#invite')door.showModal()
-refresh()
+refresh();languages()
 if(renderer)requestAnimationFrame(t=>{last=t;frame(t)})
 else{canvas.hidden=true;pause.hidden=true;show(true)}
